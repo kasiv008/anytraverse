@@ -1,0 +1,38 @@
+# VECTR SLAM robot params for the Warthog simulator (sim.x86_64, Phoenix "warthog1").
+# Base: src/localization/vectr_slam/cfg/warthog_sim.yaml, extrinsics re-measured
+# from the sim's /tf_static (2026-12-04):
+#   warthog1/base_link -> warthog1/os_lidar  t = [0.038, 0.0, 1.215], R = I
+#   warthog1/base_link -> warthog1/imu_link  t = [0.0,   0.0, 0.577], R = I
+# (warthog_sim.yaml's lidar t = [0, 0, -1.10] does not match this sim.)
+# vectr_slam reads extrinsics from here, NOT from TF:  t is the sensor origin
+# expressed in base_link.
+/**:
+  ros__parameters:
+    version: 4.0.1
+
+    # The sim IMU reports gravity as ~ -9.81 on z at rest (not +9.81 specific
+    # force); vectr_slam integrates a = R*a_raw - grav, so grav must be -9.81.
+    gravity: -9.81
+
+    adaptive: true
+    loop_closures: false
+
+    # The sim cloud has only x/y/z/intensity (no per-point time), so deskew
+    # cannot run; vectr_slam would disable it anyway with a warning.
+    pointcloud/deskew: false
+    pointcloud/voxelize: true
+
+    imu/estimate_grav_online: false
+    imu/calibration: true
+
+    # IMU: /warthog1/sensors/microstrain/ekf/imu/data (frame warthog1/imu_link)
+    extrinsics/baselink2imu/t: [ 0.0, 0.0, 0.577 ]
+    extrinsics/baselink2imu/R: [ 1., 0., 0.,
+                                 0., 1., 0.,
+                                 0., 0., 1. ]
+
+    # Lidar: /warthog1/sensors/ouster/unfiltered_points (frame warthog1/os_lidar)
+    extrinsics/baselink2lidar/t: [ 0.038, 0.0, 1.215 ]
+    extrinsics/baselink2lidar/R: [ 1., 0., 0.,
+                                   0., 1., 0.,
+                                   0., 0., 1. ]

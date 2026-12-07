@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>vectr_slam_bringup</name>
+  <version>0.0.1</version>
+  <description>Standalone launch for VECTR SLAM + gps_tf_parent (extracted from phoenix-r2 mapping_launch)</description>
+  <maintainer email="kasiv008@gmail.com">kasiv008</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>vectr_slam</exec_depend>
+  <exec_depend>gps_tf_parent</exec_depend>
+  <exec_depend>topic_tools</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

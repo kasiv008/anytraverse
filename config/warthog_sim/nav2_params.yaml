@@ -1,0 +1,518 @@
+# Nav2 params for the Warthog SIMULATOR (sim.x86_64, Phoenix "warthog1" naming).
+# Derived from config/warthog/nav2/nav2_params.warthog.yaml (real-robot template);
+# only frames/topics/footprint differ -- keep the two in step when tuning.
+#
+#   frames:   warthog1/odom (global, from vectr_slam) -> warthog1/base_link
+#             map -> odom and odom -> base_link are published by vectr_slam ONLY
+#   odom:     /vectr_slam/odom_node/odom   (vectr_slam lidar-inertial odometry)
+#   lidar:    /warthog1/sensors/ouster/unfiltered_points  (frame warthog1/os_lidar)
+#   camera:   /warthog1/sensors/multisense_front/aux/camera_info
+#   trav_map: /trav_map  (AnyTraverse, stamped with the camera image header)
+#   cmd_vel:  Nav2 -> /cmd_vel -> vel_gating -> /warthog1/cmd_vel -> simulator
+#   time:     the sim stamps with wall-clock time and publishes no /clock -> use_sim_time False
+
+bt_navigator:
+  ros__parameters:
+    use_sim_time: False
+    navigators: ["navigate_to_pose"]
+    navigate_to_pose:
+      plugin: "nav2_bt_navigator::NavigateToPoseNavigator"
+    global_frame: warthog1/odom
+    robot_base_frame: warthog1/base_link
+    odom_topic: /vectr_slam/odom_node/odom
+    default_server_timeout: 1000   # ms; 20ms default is too short for clear_costmap under load
+    default_nav_to_pose_bt_xml: "/opt/ros/jazzy/share/nav2_bt_navigator/behavior_trees/navigate_w_replanning_time.xml"
+    default_nav_through_poses_bt_xml: "/opt/ros/jazzy/share/nav2_bt_navigator/behavior_trees/navigate_through_poses_w_replanning_and_recovery.xml"
+
+controller_server:
+  ros__parameters:
+    use_sim_time: False
+    controller_frequency: 15.0   # phoenix-r2 arl_mppi model.action_frequency (warthog2.yaml)
+    min_x_velocity_threshold: 0.05
+    min_theta_velocity_threshold: 0.01
+    odom_topic: /vectr_slam/odom_node/odom
+    progress_checker_plugin: "progress_checker"
+    goal_checker_plugin: "goal_checker"
+    controller_plugins: ["FollowPath"]
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.1     # Robot must move at least 10 cm in 2 min
+      movement_time_allowance: 120.0    # Allows hooman 2 mins to update traversability preferences
+    goal_checker:
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.25     # Be within 0.25 m of goal point for success
+      yaw_goal_tolerance: 3.15    # Final heading is never checked (angular error is always <= pi)
+      stateful: True
+    FollowPath:
+      # Tuning from phoenix-r2 (OGNav) src/navigation/arl_mppi/config/warthog.yaml,
+      # SRP mppi_guided_search (the default active_srp in navigation.launch.xml).
+      # arl_mppi constrains WHEEL speeds of a skid-steer: vr, vl in [min_vel_x, max_vel_x],
+      # |d(vr,vl)/dt| <= max_accel_x, track W = 1.175 m. Nav2 MPPI uses box limits on
+      # (vx, wz), so the angular limits below are derived from that wheel model:
+      #   wz at spin-in-place = (0.5 - (-0.5)) / 1.175 = 0.85 rad/s
+      #   wz accel            = 2 * 4.0 / 1.175        = 6.8 rad/s^2
+      # Temperature / critic weights are NOT transferable (different cost functions)
+      # and stay at the Nav2 example values.
+      plugin: "nav2_mppi_controller::MPPIController"
+      time_steps: 75          # 75 * model_dt = 5.0 s = arl time_horizon
+      model_dt: 0.0667        # ~1 / controller_frequency; must be >= the period (Nav2 errors if smaller, a harmless warning if larger)
+      batch_size: 3000        # arl rollouts
+      vx_std: 0.25            # arl control1_std
+      vy_std: 0.2
+      wz_std: 0.25            # arl control2_std
+      vx_max: 4.0             # arl skid_steer.max_vel_x
+      vx_min: -0.5            # arl skid_steer.min_vel_x
+      vy_max: 0.5
+      wz_max: 0.85            # derived, see above
+      ax_max: 4.0             # arl skid_steer.max_accel_x
+      ax_min: -4.0
+      ay_min: -3.0
+      ay_max: 3.0
+      az_max: 3.5
+      iteration_count: 1
+      # Path is cut this far ahead of the robot; MPPI never plans past its end, so
+      # this caps speed at ~prune_distance / horizon (1.7 m / 5 s = 0.34 m/s, the old
+      # crawl). Nav2: keep >= vx_max * time_steps * model_dt = 4.0 * 5.0 = 20 m
+      # (local costmap is 50 m, so the path still fits).
+      prune_distance: 20.0
+      transform_tolerance: 0.1
+      temperature: 0.3
+      gamma: 0.015
+      motion_model: "DiffDrive"
+      visualize: false
+      # reset_period: 1.0 # (only in Humble)
+      regenerate_noises: false
+      TrajectoryVisualizer:
+        trajectory_step: 5
+        time_step: 3
+      AckermannConstraints:
+        min_turning_r: 0.2
+      critics: ["ConstraintCritic", "CostCritic", "GoalCritic", "GoalAngleCritic", "PathAlignCritic", "PathFollowCritic", "PathAngleCritic", "PreferForwardCritic"]
+      ConstraintCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 4.0
+      GoalCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 1.4
+      GoalAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.0
+        threshold_to_consider: 0.5
+      PreferForwardCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 0.5
+      # ObstaclesCritic:
+      #   enabled: true
+      #   cost_power: 1
+      #   repulsion_weight: 1.5
+      #   critical_weight: 20.0
+      #   consider_footprint: false
+      #   collision_cost: 10000.0
+      #   collision_margin_distance: 0.1
+      #   near_goal_distance: 0.5
+      #   inflation_radius: 0.55 # (only in Humble)
+      #   cost_scaling_factor: 10.0 # (only in Humble)
+      CostCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.81
+        critical_cost: 300.0
+        consider_footprint: true
+        collision_cost: 1000000.0
+        near_goal_distance: 1.0
+        trajectory_point_step: 2
+      PathAlignCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 14.0
+        max_path_occupancy_ratio: 0.05
+        trajectory_point_step: 4
+        threshold_to_consider: 0.5
+        offset_from_furthest: 20
+        use_path_orientations: false
+      PathFollowCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        offset_from_furthest: 5
+        threshold_to_consider: 1.4
+      PathAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 2.0
+        offset_from_furthest: 4
+        threshold_to_consider: 0.5
+        max_angle_to_furthest: 1.0
+        mode: 0
+      # VelocityDeadbandCritic:
+      #   enabled: true
+      #   cost_power: 1
+      #   cost_weight: 35.0
+      #   deadband_velocities: [0.05, 0.05, 0.05]
+      # TwirlingCritic:
+      #   enabled: true
+      #   twirling_cost_power: 1
+      #   twirling_cost_weight: 10.0
+
+planner_server:
+  ros__parameters:
+    use_sim_time: False
+    # Just a warning threshold (max time createPlan() may take before Nav2 logs a
+    # warning) -- it does NOT control replan rate. Actual replanning cadence is the
+    # RateController in behavior_trees/navigate_to_pose_w_replanning_and_recovery.xml
+    # (raised from Nav2's stock 1.0 -> 5.0 Hz there); kept matching it here.
+    expected_planner_frequency: 5.0
+    planner_plugins: ["GridBased"]
+
+    GridBased:
+      # 2D grid A* (no heading), not SmacPlannerHybrid: the Warthog is skid-steer and spins
+      # in place, MPPI (DiffDrive) handles kinematics, and the goal checker ignores yaw.
+      # Hybrid-A* (Dubins, 1 m min radius) must arrive AT the goal heading; a goal facing back
+      # along the route (Foxglove "Send Goal" w=1 sent west, ...) costs ~1e6 expansions to
+      # loop around, so replans hit max_iterations mid-run and Nav2 aborts the goal.
+      # (Jazzy's Smac has no goal_heading_mode to relax that.)
+      plugin: "nav2_smac_planner::SmacPlanner2D"
+      tolerance: 0.25                     # m; goal tolerance if the exact cell is unreachable
+      downsample_costmap: false
+      downsampling_factor: 1
+      allow_unknown: true                 # costmap does not track unknown anyway
+      max_iterations: 1000000
+      max_on_approach_iterations: 1000
+      max_planning_time: 2.0              # s
+      cost_travel_multiplier: 2.0         # prefer low-cost (more traversable) cells
+      use_final_approach_orientation: false
+      smoother:
+        max_iterations: 1000
+        w_smooth: 0.3
+        w_data: 0.2
+        tolerance: 1.0e-10
+
+behavior_server:
+  ros__parameters:
+    use_sim_time: False
+    global_frame: warthog1/odom
+    robot_base_frame: warthog1/base_link
+    costmap_topic: local_costmap/costmap_raw
+    footprint_topic: local_costmap/published_footprint
+    behavior_plugins: ["backup"]
+    # 0.0 disables BackUp's costmap collision check (DriveOnHeading::isCollisionFree
+    # loops cycle_frequency * simulate_ahead_time times, starting AT the current pose).
+    # With the default 2.0, a vehicle whose footprint is already on lethal cells can
+    # never back out ("Collision Ahead - Exiting DriveOnHeading").
+    # ponytail: blind reverse, nothing stops it for an obstacle behind; restore 2.0
+    # once segmentation stops marking the ground under the vehicle lethal.
+    simulate_ahead_time: 0.0
+    backup:
+      plugin: "nav2_behaviors::BackUp"
+
+waypoint_follower:
+  ros__parameters:
+    use_sim_time: False
+    # Nav2's own stock defaults (nav2_bringup), not tuned for this vehicle.
+    loop_rate: 20
+    stop_on_failure: false
+    waypoint_task_executor_plugin: "wait_at_waypoint"
+    wait_at_waypoint:
+      plugin: "nav2_waypoint_follower::WaitAtWaypoint"
+      enabled: false
+      waypoint_pause_duration: 200
+
+# collision_monitor: DO NOT DELETE THIS BLOCK. The node is launched by
+# navigation_launch.py and aborts ALL of bringup if these keys are missing
+# (untyped empty lists crash identically). It is intentionally inert: a
+# disabled source plus a far-away zone, so it configures clean and never
+# triggers. To make it a real guard, wire observation_sources to /lidar/points.
+collision_monitor:
+  ros__parameters:
+    enabled: false
+    observation_sources: ["idle_scan"]
+    idle_scan:
+      type: "pointcloud"
+      topic: "/idle"
+      enabled: False
+    polygons: ["idle_poly"]
+    idle_poly:
+      type: "polygon"
+      action_type: "stop"
+      points: "[[100.0, 100.0], [100.0, 100.0], [100.0, 100.0], [100.0, 100.0]]"
+      min_points: 1
+
+velocity_smoother:
+  ros__parameters:
+    # Limits match FollowPath (phoenix-r2 arl_mppi warthog.yaml, see controller_server)
+    use_sim_time: False
+    smoothing_frequency: 20.0
+    scale_velocities: false
+    feedback: "OPEN_LOOP" # odom feedback on (/odom @10 Hz); was OPEN_LOOP
+    max_velocity: [4.0, 0.0, 0.85]
+    min_velocity: [-0.5, 0.0, -0.85]
+    max_accel: [4.0, 0.0, 6.8]
+    max_decel: [-4.0, 0.0, -6.8]
+    deadband_velocity: [0.05, 0.0, 0.01]
+    velocity_timeout: 1.0
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: False
+      update_frequency: 5.0
+      publish_frequency: 2.0
+      global_frame: warthog1/odom
+      robot_base_frame: warthog1/base_link
+      rolling_window: false
+      # TODO: Update with actual costmap size
+      width: 250
+      height: 250
+      resolution: 0.1    # 0.1 m square cells in grid
+      # These two must always be half of the width and height respectively
+      origin_x: -125.0
+      origin_y: -125.0
+      # Clearpath Warthog hull 1.52 m x 1.38 m, centred on base_link
+      footprint: "[[0.76, 0.69], [0.76, -0.69], [-0.76, -0.69], [-0.76, 0.69]]"
+      # Extra clearance for SmacPlannerHybrid: its search collision-checks this padded
+      # footprint (the smoother relies on inflation instead). Global costmap only, so
+      # controller/BackUp (local costmap) still use the true footprint.
+      # ponytail: 1.0 m margin on all sides, lower it if narrow roads stop being plannable.
+      # footprint_padding: 2.0
+      # False: unexplored cells default straight to free space instead of NO_INFORMATION,
+      # so they're fully traversable, not just planner-allowed-but-tolled. (Previously true,
+      # which -- combined with SmacPlannerHybrid's cost_penalty tolling any non-free cell,
+      # unknown included -- made most of this mostly-unexplored 250x250m map look expensive.)
+      track_unknown_space: false
+      transform_tolerance: 0.3
+      always_send_full_costmap: true
+
+      plugins: ["segmentation_layer", "inflation_layer"]
+
+      # Based on semantic_segmentation_layer/config/segmentation_layer_local_costmap.yaml
+      # (that package's own launch file is a standalone test bringup; this is the "fold it
+      # into your stack" step its README/comments call for). Do not duplicate its standalone
+      # node -- keep it running for standalone testing/visualization, but Nav2's costmaps
+      # load the same plugin class directly.
+      #
+      # tile_map_decay_time is intentionally NOT copied verbatim from that file: it's tuned
+      # there for a *local* rolling costmap (fast expiry so stale nearby marks don't linger).
+      # This is the persistent GLOBAL costmap -- a short decay here means any cell outside
+      # the sensor's current instantaneous view reverts to free/unknown a few seconds after
+      # being observed, which looks like "the costmap keeps resetting". Use a decay long
+      # enough to cover a full run instead.
+      segmentation_layer:
+        plugin: "semantic_segmentation_layer::SemanticSegmentationLayer"
+        enabled: true
+        combination_method: 1
+        observation_sources: lidar_camera
+        lidar_camera:
+          project_pointcloud: true
+          pointcloud_topic: "/warthog1/sensors/ouster/unfiltered_points"
+          segmentation_topic: "/trav_map"
+          camera_info_topic: "/warthog1/sensors/multisense_front/aux/camera_info"
+          confidence_topic: ""
+          labels_topic: ""
+          # The sim CameraInfo frame is already a REP-103 optical frame. Leaving this empty
+          # makes the layer apply a physical->optical rotation on top (hound convention),
+          # which puts every lidar point behind the image plane: nothing gets marked.
+          camera_optical_frame: "warthog1/multisense_front/left_camera_optical_frame"
+          approximate_sync: true
+          approximate_sync_tolerance: 0.1
+          min_obstacle_distance: 0.3
+          # Beyond ~10 m the ground lies within ~25 px of the horizon in the 960x600 sim camera, so a
+          # few degrees of pitch (accel/braking) between image and cloud put far ground on sky
+          # pixels and mark it lethal. Only trust projections out to 10 m.
+          max_obstacle_distance: 10.0
+          observation_persistence: 0.0
+          expected_update_rate: 20.0
+          tile_map_decay_time: 3.0   # persist observations for the whole run (was 3.0)
+          visualize_tile_map: false
+          # direct_cost: true
+          # direct_cost_scale: 254.0
+          # direct_cost_offset: 0.0
+          # direct_cost_ignore_min: -1
+          # direct_cost_ignore_max: -1
+
+          direct_cost: false
+          use_cost_selection: true
+          class_types: ["obstacle", "traversable"] #, "unknown"]
+          obstacle:
+            classes: ["obstacle"]
+            class_ids: [1]
+            value_min: 0
+            value_max: 140 #130
+            base_cost: 254
+            max_cost: 254
+            min_points_per_tile: 4
+            dominant_priority: false
+          traversable:
+            classes: ["traversable"]
+            class_ids: [2]
+            value_min: 141 #146
+            value_max: 255
+            base_cost: 0
+            max_cost: 0
+            min_points_per_tile: 1
+            dominant_priority: true
+
+          # NOTE: ZetaNav stuff for Karthik
+          # zeta_seg publishes 163 for pixels it isn't confident about
+          # (segmentation_node.UNKNOWN_MASK_VALUE, in the band left free between the two
+          # ranges above). Treated as traversable: cost 0, and no dominant_priority, so a
+          # later obstacle/traversable observation of the same tile still wins.
+          # unknown:
+          #   classes: ["unknown"]
+          #   class_ids: [3]
+          #   value_min: 157
+          #   value_max: 169
+          #   base_cost: 0
+          #   max_cost: 0
+
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        enabled: true
+        inflation_radius: 1.1   # >= circumscribed radius of the 1.52 x 1.38 m footprint (1.04 m), needed by Smac
+        cost_scaling_factor: 3.0
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: False
+      update_frequency: 5.0
+      publish_frequency: 5.0
+      global_frame: warthog1/odom
+      robot_base_frame: warthog1/base_link
+      rolling_window: true
+      width: 50
+      height: 50
+      resolution: 0.1
+      origin_x: -25.0
+      origin_y: -25.0
+      # Clearpath Warthog hull 1.52 m x 1.38 m, centred on base_link
+      footprint: "[[0.76, 0.69], [0.76, -0.69], [-0.76, -0.69], [-0.76, 0.69]]"
+      track_unknown_space: false
+      transform_tolerance: 0.3
+      always_send_full_costmap: true
+
+      plugins: ["segmentation_layer", "inflation_layer"]
+
+      segmentation_layer:
+        plugin: "semantic_segmentation_layer::SemanticSegmentationLayer"
+        enabled: true
+        combination_method: 1
+        observation_sources: lidar_camera
+        lidar_camera:
+          project_pointcloud: true
+          pointcloud_topic: "/warthog1/sensors/ouster/unfiltered_points"
+          segmentation_topic: "/trav_map"
+          camera_info_topic: "/warthog1/sensors/multisense_front/aux/camera_info"
+          confidence_topic: ""
+          labels_topic: ""
+          # The sim CameraInfo frame is already a REP-103 optical frame. Leaving this empty
+          # makes the layer apply a physical->optical rotation on top (hound convention),
+          # which puts every lidar point behind the image plane: nothing gets marked.
+          camera_optical_frame: "warthog1/multisense_front/left_camera_optical_frame"
+          approximate_sync: true
+          approximate_sync_tolerance: 0.1
+          min_obstacle_distance: 0.3
+          # Beyond ~10 m the ground lies within ~25 px of the horizon in the 960x600 sim camera, so a
+          # few degrees of pitch (accel/braking) between image and cloud put far ground on sky
+          # pixels and mark it lethal. Only trust projections out to 10 m.
+          max_obstacle_distance: 10.0
+          observation_persistence: 0.0
+          expected_update_rate: 0.0
+          tile_map_decay_time: 3.0     # fast expiry for the rolling local costmap -- was
+                                       # copy-pasted from global_costmap's 3600.0, which left
+                                       # stale/transient obstacle tiles undead: reset() only
+                                       # clears the Costmap2D grid (SemanticSegmentationLayer::
+                                       # reset(), semantic_segmentation_layer.cpp), not this
+                                       # buffer, so a bad tile got redrawn on every update
+                                       # regardless of clear_entirely_local_costmap recovery.
+          visualize_tile_map: false
+          # direct_cost: true
+          # direct_cost_scale: 254.0
+          # direct_cost_offset: 0.0
+          # direct_cost_ignore_min: -1
+          # direct_cost_ignore_max: -1
+
+          direct_cost: false
+          use_cost_selection: true
+          class_types: ["obstacle","traversable"] #, "unknown"]
+          obstacle:
+            classes: ["obstacle"]
+            class_ids: [1]
+            value_min: 0
+            value_max: 140
+            base_cost: 254
+            max_cost: 254
+            dominant_priority: false
+          traversable:
+            classes: ["traversable"]
+            class_ids: [2]
+            value_min: 141
+            value_max: 255
+            base_cost: 0
+            max_cost: 0
+            dominant_priority: true
+          # unknown:                       # see global_costmap for why
+          #   classes: ["unknown"]
+          #   class_ids: [3]
+          #   value_min: 157
+          #   value_max: 169
+          #   base_cost: 0
+          #   max_cost: 0
+
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        enabled: true
+        inflation_radius: 1.1   # >= circumscribed radius of the 1.52 x 1.38 m footprint (1.04 m), needed by Smac
+        cost_scaling_factor: 3.0
+
+# NOTE: Ignore below, never used really. But breaks config when removed.
+docking_server:
+  ros__parameters:
+    controller_frequency: 50.0
+    initial_perception_timeout: 5.0
+    wait_charge_timeout: 5.0
+    dock_approach_timeout: 30.0
+    undock_linear_tolerance: 0.05
+    undock_angular_tolerance: 0.1
+    max_retries: 3
+    base_frame: "warthog1/base_link"
+    fixed_frame: "warthog1/odom"
+    dock_backwards: false
+    dock_prestaging_tolerance: 0.5
+
+    # Types of docks
+    dock_plugins: ["simple_charging_dock"]
+    simple_charging_dock:
+      plugin: "opennav_docking::SimpleChargingDock"
+      docking_threshold: 0.05
+      staging_x_offset: -0.7
+      use_external_detection_pose: true
+      use_battery_status: false # true
+      use_stall_detection: false # true
+
+      external_detection_timeout: 1.0
+      external_detection_translation_x: -0.18
+      external_detection_translation_y: 0.0
+      external_detection_rotation_roll: -1.57
+      external_detection_rotation_pitch: -1.57
+      external_detection_rotation_yaw: 0.0
+      filter_coef: 0.1
+
+    # Dock instances
+    # The following example illustrates configuring dock instances.
+    # docks: ['home_dock']  # Input your docks here
+    # home_dock:
+    #   type: 'simple_charging_dock'
+    #   frame: map
+    #   pose: [0.0, 0.0, 0.0]
+
+    controller:
+      k_phi: 3.0
+      k_delta: 2.0
+      v_linear_min: 0.15
+      v_linear_max: 0.15

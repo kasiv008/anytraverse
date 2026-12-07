@@ -1,0 +1,25 @@
+/**:
+
+  ros__parameters:
+
+    version: 4.0.1
+
+    adaptive: true
+    loop_closures: true
+
+    pointcloud/deskew: true
+    pointcloud/voxelize: true
+
+    imu/estimate_grav_online: false
+    imu/calibration: true
+
+    extrinsics/baselink2imu/t: [ 0.002, 0.01, -1.292]
+    extrinsics/baselink2imu/R: [ 1.,  0.,  0.,
+      0.,  1.,  0.,
+      0.,  0.,  1. ]
+
+    extrinsics/baselink2lidar/t: [ 0.0, 0.0, -1.322 ]
+    extrinsics/baselink2lidar/R: [ -1.,  0.,  0.,
+      0., -1.,  0.,
+      0.,  0.,  1. ]
+

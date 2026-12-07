@@ -1,0 +1,30 @@
+# AnyTraverse params for the Warthog simulator (sim.x86_64, topics under /warthog1).
+# Mounted at /ws/config/anytraverse.yaml by docker-compose.sim.yml.
+anytraverse:
+  ros__parameters:
+    hydra_config_file: config/pipelines/paper.yaml
+    scene_sim_thresh: 0.8
+    roi_unc_thresh: 0.5
+    roi_x_bounds:
+      - 0.33
+      - 0.67
+    roi_y_bounds:
+      - 0.67
+      - 0.95
+    topic:
+      # Front MultiSense colour image: 960x600 rgba8, already rectified.
+      # Header frame warthog1/multisense_front/left_camera_optical_frame (in TF).
+      image: /warthog1/sensors/multisense_front/aux/image_rect_color
+      trav_map: trav_map
+      unc_map: unc_map
+      state: state
+
+vel_gating:
+  ros__parameters:
+    enable: true
+    state_topic: state
+    cmd_vel_topic:
+      # Nav2 output (collision_monitor / velocity_smoother end of chain)
+      in: /cmd_vel
+      # The simulator subscribes to this (geometry_msgs/Twist, RELIABLE)
+      out: /warthog1/cmd_vel

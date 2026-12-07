@@ -1,0 +1,147 @@
+# AnyTraverse stack against the Warthog SIMULATOR (sim.x86_64 on this host).
+#
+#   docker compose -f docker-compose.sim.yml up                 # slam + anytraverse + nav2
+#   docker compose -f docker-compose.sim.yml --profile viz up   # + foxglove bridge (ws://localhost:8765)
+#
+# Standalone (does not include docker-compose.yml): the simulator speaks plain
+# DDS (rmw_fastrtps_cpp, domain ${ROS_DOMAIN_ID:-0}, no zenoh), so every service
+# here uses FastDDS instead of the robot stack's zenoh router. No sensors or
+# hardware controller: the sim provides lidar/IMU/camera and consumes cmd_vel.
+#
+# Data flow (sim topics are under /warthog1, frames prefixed warthog1/):
+#   sim lidar + IMU  -> slam        -> TF map->odom->base_link, /vectr_slam/odom_node/odom
+#   sim front camera -> anytraverse -> /trav_map, /unc_map, /state
+#   trav_map + lidar -> navigation (segmentation costmap) -> /cmd_vel
+#   /cmd_vel -> anytraverse vel_gating -> /warthog1/cmd_vel -> sim
+#
+# Config lives in ${SIM_CONFIG_DIR} (default config/warthog_sim) and is
+# bind-mounted, so edits need only a restart, not a rebuild.
+
+x-common:
+  network_mode: &net-host host
+  ipc: &ipc-host host
+  ros_env: &ros-env
+    RMW_IMPLEMENTATION: rmw_fastrtps_cpp
+    ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
+    ROS_AUTOMATIC_DISCOVERY_RANGE: SUBNET
+    # UDP only: containers run as root, the sim/rviz/CLI as the host user, and
+    # FastDDS shared-memory segments don't cross that boundary (topics are
+    # discovered but no data arrives). Loopback UDP is plenty for 1 MB clouds.
+    FASTDDS_BUILTIN_TRANSPORTS: UDPv4
+
+services:
+  slam:
+    build:
+      context: .
+      dockerfile: docker/slam/Dockerfile
+    image: anytraverse/slam:jazzy
+    container_name: anytraverse-slam
+    network_mode: *net-host
+    ipc: *ipc-host
+    environment: *ros-env
+    volumes:
+      - ${SIM_CONFIG_DIR:-./config/warthog_sim}/vectr_slam.yaml:/etc/vectr_slam/robot.yaml:ro
+    restart: unless-stopped
+    # vectr_slam owns map->odom->base_link; the sim publishes neither (its own
+    # /warthog1/platform/odom is a topic only), so there is no TF conflict.
+    # GPS datum (gps_tf_parent) is off: Nav2 runs in warthog1/odom.
+    command: >
+      ros2 launch vectr_slam_bringup mapping.launch.xml
+      lidar_topic:=/warthog1/sensors/ouster/unfiltered_points
+      imu_topic:=/warthog1/sensors/microstrain/ekf/imu/data
+      gps_topic:=/warthog1/sensors/geofog/gps/fix
+      robot_params:=/etc/vectr_slam/robot.yaml
+      frame_prefix:=warthog1/
+      lidar_frame:=warthog1/os_lidar
+      imu_frame:=warthog1/imu_link
+      use_gps_tf_parent:=false
+      sim:=true
+
+  anytraverse:
+    build:
+      context: src/perception/anytraverse_ros
+      dockerfile: docker/Dockerfile
+      args:
+        ROS_DISTRO: jazzy
+    image: anytraverse/perception:jazzy
+    container_name: anytraverse
+    network_mode: *net-host
+    ipc: *ipc-host
+    environment:
+      <<: *ros-env
+      HF_HOME: /ws/.hf-cache
+      # Desktop sim box has internet: allow the first-run model download.
+      # Set OFFLINE=1 once the hf-cache volume is seeded.
+      TRANSFORMERS_OFFLINE: ${OFFLINE:-0}
+      HF_HUB_OFFLINE: ${OFFLINE:-0}
+      # The runtime image (bare ubuntu:24.04) has no system CA bundle, so hf_xet's
+      # Rust client fails ("Reqwest error: builder error"); use the Python path.
+      HF_HUB_DISABLE_XET: "1"
+      # Expanded inside the container by the command below (see $$ there),
+      # so prompts with quotes/semicolons survive intact. Override in .env.
+      # Tuned on the sim's grey-blue gravel: CLIPSeg scores it ~0.86 "water" and
+      # only ~0.45 "trail", so with "water: -1.0" (or without "ground") the whole
+      # ground falls below the costmap's obstacle cut (140/255) and Nav2 aborts.
+      # "ground" scores ~0.65-0.75 there; water is kept at -0.5 so it only wins
+      # where nothing positive matches.
+      INIT_PROMPT: "${INIT_PROMPT:-trail: 1.0; dirt road: 1.0; ground: 1.0; grass: 0.5; bush: -0.8; tree: -1.0; rock: -1.0; water: -0.5}"
+      ANYTRAVERSE_NAMESPACE: ${ANYTRAVERSE_NAMESPACE:-/}
+    volumes:
+      - ${SIM_CONFIG_DIR:-./config/warthog_sim}:/ws/config:ro
+      - hf-cache:/ws/.hf-cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+    # The image entrypoint sources pixi's activation, which hard-exports
+    # RMW_IMPLEMENTATION=rmw_zenoh_cpp; re-export FastDDS after it.
+    command:
+      - bash
+      - -c
+      - >-
+        export RMW_IMPLEMENTATION=rmw_fastrtps_cpp &&
+        exec ros2 launch anytraverse_ros anytraverse.launch.py
+        params_file:=/ws/config/anytraverse.yaml
+        "init_prompt:=$${INIT_PROMPT}"
+        "ns:=$${ANYTRAVERSE_NAMESPACE}"
+
+  navigation:
+    build:
+      context: .
+      dockerfile: docker/navigation/Dockerfile
+    image: anytraverse/navigation:jazzy
+    container_name: anytraverse-navigation
+    network_mode: *net-host
+    ipc: *ipc-host
+    environment: *ros-env
+    volumes:
+      - ${SIM_CONFIG_DIR:-./config/warthog_sim}/nav2_params.yaml:/etc/nav2/nav2_params.yaml:ro
+    depends_on:
+      - slam
+      - anytraverse
+    command: >
+      ros2 launch nav2_bringup navigation_launch.py
+      params_file:=/etc/nav2/nav2_params.yaml
+      autostart:=True
+      use_sim_time:=False
+
+  foxglove:
+    build:
+      context: .
+      dockerfile: docker/foxglove/Dockerfile
+    image: anytraverse/foxglove:jazzy
+    container_name: anytraverse-foxglove
+    profiles:
+      - viz
+    network_mode: *net-host
+    ipc: *ipc-host
+    environment: *ros-env
+
+volumes:
+  # Same key as the upstream fragment -> same named volume, so weights
+  # downloaded here are reused by the robot stack on this machine.
+  hf-cache:

@@ -1,0 +1,104 @@
+###########################################################
+#                                                         #
+# Copyright (c) 2023                                      #
+#                                                         #
+# The Verifiable & Control-Theoretic Robotics (VECTR) Lab #
+# University of California, Los Angeles                   #
+#                                                         #
+# Authors: Kenny J. Chen, Ryan Nemiroff, Brett T. Lopez   #
+# Contact: {kennyjchen, ryguyn, btlopez}@ucla.edu         #
+#                                                         #
+###########################################################
+
+/**:
+
+  ros__parameters:
+
+    gravity: 9.80665
+    # Los Angeles: 9.796
+    # London:      9.812
+
+    frames/map: map
+    frames/odom: odom
+    frames/baselink: base_link
+    frames/lidar: base_link
+    frames/imu: gq7_imu_link
+    # frames/lidar: os_lidar
+    # frames/imu: os_imu
+
+    map/preprocessing/voxelize: 0.2 # Voxel size. Lower than odom version to improve loop closure detection.
+
+    map/poseGraph/noise/loop/lower: 0.01
+    map/poseGraph/noise/loop/upper: 10.0
+    map/poseGraph/maxBetweenFactors: 5
+    map/poseGraph/gravFactorInterval: 1
+    map/poseGraph/gravCovScaling: 0.2
+    map/poseGraph/connectivity/use: true
+    map/poseGraph/connectivity/strength: 0.9
+
+    map/loopClosures/window: 100.0
+    map/loopClosures/radius: 20.0
+    map/loopClosures/timeout: 5.0
+    map/loopClosures/thresh: 0.3
+    map/loopClosures/gicp/kCorrespondences: 64
+    map/loopClosures/gicp/maxCorrespondenceDistance: 5.0
+    map/loopClosures/gicp/maxIterations: 64
+    map/loopClosures/gicp/transformationEpsilon: 0.001
+    map/loopClosures/gicp/rotationEpsilon: 0.001
+    map/loopClosures/gicp/initLambdaFactor: 1e-9
+
+    odom/preprocessing/crop: 1.0
+    odom/preprocessing/voxelize: 0.5 # Can increase to reduce memory footprints
+
+    odom/imu/gravityAlign: true # R1: false
+    odom/imu/calibration/gyro: false # R1: true
+    odom/imu/calibration/accel: false # R1: true
+    odom/imu/calibration/time: 1.0 # R1: 2.0
+    odom/imu/bufferSize: 5000
+
+    odom/initialPose/use: false
+    odom/initialPose/position/x: 0.0
+    odom/initialPose/position/y: 0.0
+    odom/initialPose/position/z: 0.0
+    odom/initialPose/orientation/w: 1.0
+    odom/initialPose/orientation/x: 0.0
+    odom/initialPose/orientation/y: 0.0
+    odom/initialPose/orientation/z: 0.0
+
+    odom/keyframe/threshD: 15.0 # Distance threshold for keyframing. Increase for larger missions.
+    odom/keyframe/threshR: 180.0
+
+    odom/submap/maxKeyframes: 20 # Lower to improve 
+    odom/submap/overlapThresh: 0.1
+
+    odom/metrics/threshD: 50.0
+
+    odom/degeneracy/threshold: 0.2
+    odom/degeneracy/cov_scale: 50.0
+
+    odom/gicp/minNumPoints: 64
+    odom/gicp/kCorrespondences: 16
+    odom/gicp/maxCorrespondenceDistance: 0.5
+    odom/gicp/maxIterations: 32
+    odom/gicp/transformationEpsilon: 0.01
+    odom/gicp/rotationEpsilon: 0.01
+    odom/gicp/initLambdaFactor: 1e-9
+
+    odom/geo/Kp: 4.5
+    odom/geo/Kv: 11.25
+    odom/geo/Kq: 4.0
+    odom/geo/Kab: 2.25
+    odom/geo/Kgb: 1.0
+    odom/geo/abias_max: 5.0 # R1: 3.0
+    odom/geo/gbias_max: 0.5
+
+    odom/imu_est/lag: 60.0 # s
+    odom/imu_est/marginalize_interval: 3.0 # s
+    odom/imu_est/estimate_interval: 5 # scans
+    odom/imu_est/scale_prior_sigma: 0.05 # scale
+    odom/imu_est/bias_prior_sigma: 0.5 # m/s^2
+    odom/imu_est/gravity_prior_sigma: 2.0 # rad
+    odom/imu_est/scale_walk_sigma: 0.001 # scale / sqrt(s)
+    odom/imu_est/bias_walk_sigma: 0.01 # m/s^2 / sqrt(s)
+    odom/imu_est/gravity_walk_sigma: 0.01 # rad / sqrt(# keyframes)
+    odom/imu_est/accel_sigma: 0.05 # m/s^2

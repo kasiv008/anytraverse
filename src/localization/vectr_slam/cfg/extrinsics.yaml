@@ -1,0 +1,99 @@
+# vectr:
+# imu topic:    /aquila1/mpu6050/imu
+# lidar topic:  /aquila1/os_cloud_node/points
+vectr/extrinsics/baselink2imu/t: [ 0.,  0.,  0. ]
+vectr/extrinsics/baselink2imu/R: [ 1.,  0.,  0.,
+      0.,  1.,  0.,
+      0.,  0.,  1. ]
+vectr/extrinsics/baselink2lidar/t: [ 0.,  0.,  0.1143]
+vectr/extrinsics/baselink2lidar/R: [ 1.,  0.,  0.,
+      0.,  1.,  0.,
+      0.,  0.,  1. ]
+
+# liosam:
+# imu topic:    /imu_correct
+# lidar topic:  /points_raw
+liosam/extrinsics/baselink2imu/t: [ 0.,  0.,  0. ]
+liosam/extrinsics/baselink2imu/R: [ 1.,  0.,  0.,
+      0.,  1.,  0.,
+      0.,  0.,  1. ]
+liosam/extrinsics/baselink2lidar/t: [ 0., -0.05, 0.1]
+liosam/extrinsics/baselink2lidar/R: [ 1.,  0.,  0.,
+      0.,  1.,  0.,
+      0.,  0.,  1. ]
+
+# kitti:
+# imu topic:    /kitti/oxts/imu
+# lidar topic:  /kitti/velo/pointcloud
+kitti/extrinsics/baselink2imu/t: [ 0.,  0.,  0. ]
+kitti/extrinsics/baselink2imu/R: [ 1.,  0.,  0.,
+      0.,  1.,  0.,
+      0.,  0.,  1. ]
+kitti/extrinsics/baselink2lidar/t: [ 8.086759e-01, -3.195559e-01, 7.997231e-01 ]
+kitti/extrinsics/baselink2lidar/R: [ 9.99997685e-01, -7.85402788e-04,  2.02440581e-03,
+      7.55307105e-04,  9.99889850e-01,  1.48245438e-02,
+    -2.03582620e-03, -1.48229758e-02,  9.99888022e-01 ]
+
+# newer_college_2020:
+# imu topic:    /os1_cloud_node/imu
+# lidar topic:  /os1_cloud_node/points
+newer_college_2020/extrinsics/baselink2imu/t: [ 0.,  0.,  0. ]
+newer_college_2020/extrinsics/baselink2imu/R: [ 1.,  0.,  0.,
+      0.,  1.,  0.,
+      0.,  0.,  1. ]
+newer_college_2020/extrinsics/baselink2lidar/t: [ -0.006, 0.012, 0.029 ]
+newer_college_2020/extrinsics/baselink2lidar/R: [ -1.,  0.,  0.,
+      0., -1.,  0.,
+      0.,  0.,  1. ]
+
+# newer_college_2020_realsense_imu:
+# imu topic:    /camera/imu
+# lidar topic:  /os1_cloud_node/points
+newer_college_2020_realsense_imu/extrinsics/baselink2imu/t: [ 0.,  0.,  0. ]
+newer_college_2020_realsense_imu/extrinsics/baselink2imu/R: [ 0.,  0.,  1.,
+    -1.,  0.,  0.,
+      0., -1.,  0. ]
+newer_college_2020_realsense_imu/extrinsics/baselink2lidar/t: [-0.073, -0.019, 0.045]
+newer_college_2020_realsense_imu/extrinsics/baselink2lidar/R: [ -0.7071126, -0.7071010,  0.0000000,
+      0.7071010, -0.7071126,  0.0000000,
+      0.0000000,  0.0000000,  1.0000000 ]
+
+# newer_college_2021:
+# imu topic:    /alphasense_driver_ros/imu
+# lidar topic:  /os_cloud_node/points
+newer_college_2021/extrinsics/baselink2imu/t: [ 0.,  0.,  0. ]
+newer_college_2021/extrinsics/baselink2imu/R: [ 1.,  0.,  0.,
+      0., -1.,  0.,
+      0.,  0., -1. ]
+newer_college_2021/extrinsics/baselink2lidar/t: [ -0.037, 0.008, 0.026 ]
+newer_college_2021/extrinsics/baselink2lidar/R: [ 1.,  0.,  0.,
+      0.,  1.,  0.,
+      0.,  0.,  1. ]
+
+# ouster_os0:
+ouster_os0/extrinsics/baselink2imu/t: [ 0.006253, -0.011775, 0.007645 ]
+ouster_os0/extrinsics/baselink2imu/R: [ 1.,  0.,  0.,
+      0.,  1.,  0.,
+      0.,  0.,  1. ]
+ouster_os0/extrinsics/baselink2lidar/t: [ 0.,  0.,  0. ]
+ouster_os0/extrinsics/baselink2lidar/R: [ 1.,  0.,  0.,
+      0.,  1.,  0.,
+      0.,  0.,  1. ]
+
+# hilti_2022:
+# imu topic:    /alphasense/imu
+# lidar topic:  /hesai/pandar
+hilti_2022/imu/calibration: false
+hilti_2022/imu/intrinsics/accel/bias: [ 0.06080652138668933, 0.08353074835853214, 0.057072968234636895 ]
+hilti_2022/imu/intrinsics/accel/sm: [ 1.,  0.,  0.,
+      0.,  1.,  0.,
+      0.,  0.,  1. ]
+hilti_2022/imu/intrinsics/gyro/bias: [ -0.0015351229643790084, -0.0013449146576507546, 0.00030127855524786183 ]
+hilti_2022/extrinsics/baselink2imu/t: [ 0.,  0.,  0. ]
+hilti_2022/extrinsics/baselink2imu/R: [ 0., -1.,  0.,
+    -1.,  0.,  0.,
+      0.,  0., -1. ]
+hilti_2022/extrinsics/baselink2lidar/t: [ 0.00855, 0.001, -0.055 ]
+hilti_2022/extrinsics/baselink2lidar/R: [ 1.,  0.,  0.,
+      0.,  1.,  0.,
+      0.,  0.,  1. ]

@@ -1,0 +1,100 @@
+<launch>
+  <!--
+    Standalone port of phoenix-r2 mapping_launch/launch/mapping.launch.xml.
+    Runs VECTR SLAM (odom + map nodes), relays odometry, and runs gps_tf_parent
+    to publish datum -> map from GPS.
+
+    Differences from the Phoenix version:
+      - No ROBOT_NAME / robot-name prefixing; topics default to /points, /imu,
+        /gps/fix and frames to map/odom/base_link (frame_prefix restores Phoenix naming).
+      - gps_topic is declared here (Phoenix passed it in from stack_launch.xml).
+      - robot_params is a path arg instead of vectr_slam/cfg/$(name).yaml.
+      - datum, utm_zone and the odom relay (off by default) are configurable args.
+      - gvom branch removed (separate Phoenix package).
+  -->
+
+  <!-- Sensors (defaults are plain ROS names; nothing here depends on Phoenix) -->
+  <arg name="sim"          default="false" description="Sets use_sim_delays on gps_tf_parent (pass use_sim_time yourself if needed)" />
+  <arg name="lidar_topic"  default="/points"  description="sensor_msgs/PointCloud2 with per-point time field t (Ouster), time (Velodyne) or timestamp (Hesai)" />
+  <arg name="imu_topic"    default="/imu"     description="sensor_msgs/Imu" />
+  <arg name="gps_topic"    default="/gps/fix" description="sensor_msgs/NavSatFix" />
+  <arg name="robot_params" default="$(find-pkg-share vectr_slam_bringup)/config/robot.yaml"
+       description="Robot-specific VECTR SLAM yaml (extrinsics etc). See vectr_slam/cfg/ for other robots." />
+
+  <!-- Frames. frame_prefix:="warthog1/" reproduces the Phoenix naming. -->
+  <arg name="frame_prefix"   default="" />
+  <arg name="map_frame"      default="$(var frame_prefix)map" />
+  <arg name="odom_frame"     default="$(var frame_prefix)odom" />
+  <arg name="baselink_frame" default="$(var frame_prefix)base_link" />
+  <arg name="lidar_frame"    default="$(var frame_prefix)lidar" />
+  <arg name="imu_frame"      default="$(var frame_prefix)imu" />
+
+  <!-- Optional pieces -->
+  <arg name="use_gps_tf_parent" default="true" />
+  <arg name="datum_frame"       default="datum" />
+  <arg name="datum_easting"     default="384100.0"  description="UTM easting of datum origin (Phoenix site default; set for your site)" />
+  <arg name="datum_northing"    default="4356600.0" description="UTM northing of datum origin (Phoenix site default; set for your site)" />
+  <arg name="utm_zone"          default="18" description="UTM zone (overridden from NavSatFix fixes)" />
+  <arg name="relay_odom"        default="false" description="Republish SLAM odom on odom_relay_topic" />
+  <arg name="odom_relay_topic"  default="/odometry/local" />
+  <arg name="verbose"           default="false" />
+
+  <node pkg="vectr_slam" exec="vectr_slam_odom_node" name="vectr_slam_odom" respawn="true" output="screen">
+    <param from="$(find-pkg-share vectr_slam)/cfg/params.yaml" allow_substs="true"/>
+    <param from="$(var robot_params)" allow_substs="true"/>
+    <param name="verbose"         value="$(var verbose)"/>
+    <param name="frames/map"      value="$(var map_frame)"/>
+    <param name="frames/odom"     value="$(var odom_frame)"/>
+    <param name="frames/baselink" value="$(var baselink_frame)"/>
+    <param name="frames/lidar"    value="$(var lidar_frame)"/>
+    <param name="frames/imu"      value="$(var imu_frame)"/>
+    <remap from="pointcloud"     to="$(var lidar_topic)"/>
+    <remap from="imu"            to="$(var imu_topic)"/>
+    <remap from="odom"           to="vectr_slam/odom_node/odom"/>
+    <remap from="pose"           to="vectr_slam/odom_node/pose"/>
+    <remap from="path"           to="vectr_slam/odom_node/path"/>
+    <remap from="submap"         to="vectr_slam/odom_node/submap"/>
+    <remap from="keyframes"      to="vectr_slam/odom_node/keyframes"/>
+    <remap from="deskewed_cloud" to="vectr_slam/odom_node/pointcloud"/>
+    <remap from="odom2map"       to="vectr_slam/odom_node/odom2map"/>
+    <remap from="map2odom"       to="vectr_slam/map_node/map2odom"/>
+  </node>
+
+  <node pkg="vectr_slam" exec="vectr_slam_map_node" name="vectr_slam_map" respawn="true" output="screen">
+    <param from="$(find-pkg-share vectr_slam)/cfg/params.yaml" allow_substs="true"/>
+    <param from="$(var robot_params)" allow_substs="true"/>
+    <param name="verbose"         value="$(var verbose)"/>
+    <param name="frames/map"      value="$(var map_frame)"/>
+    <param name="frames/odom"     value="$(var odom_frame)"/>
+    <param name="frames/baselink" value="$(var baselink_frame)"/>
+    <param name="frames/lidar"    value="$(var lidar_frame)"/>
+    <param name="frames/imu"      value="$(var imu_frame)"/>
+    <remap from="odom_pose"    to="vectr_slam/odom_node/pose"/>
+    <remap from="odom2map"     to="vectr_slam/odom_node/odom2map"/>
+    <remap from="pose"         to="vectr_slam/map_node/pose"/>
+    <remap from="keyframes"    to="vectr_slam/map_node/keyframe"/>
+    <remap from="covariance"   to="vectr_slam/map_node/keyframes_covariance"/>
+    <remap from="connectivity" to="vectr_slam/map_node/connectivity"/>
+    <remap from="loopclosures" to="vectr_slam/map_node/loopclosures"/>
+    <remap from="map"          to="vectr_slam/map_node/map"/>
+    <remap from="loopcloud"    to="vectr_slam/map_node/loopcloud"/>
+    <remap from="map2odom"     to="vectr_slam/map_node/map2odom"/>
+  </node>
+
+  <!-- Relay odom topic -->
+  <node if="$(var relay_odom)" pkg="topic_tools" exec="relay" name="odom_relay">
+    <param name="input_topic"  value="vectr_slam/odom_node/odom"/>
+    <param name="output_topic" value="$(var odom_relay_topic)"/>
+  </node>
+
+  <!-- datum -> map from GPS. Parent is the SLAM map frame since VECTR SLAM owns map -> odom. -->
+  <node if="$(var use_gps_tf_parent)" pkg="gps_tf_parent" exec="gps_tf_parent" name="gps_tf_parent">
+    <param name="local_frame"    value="$(var map_frame)"/>
+    <param name="global_frame"   value="$(var datum_frame)"/>
+    <param name="navsat_topic"   value="$(var gps_topic)"/>
+    <param name="datum_easting"  value="$(var datum_easting)"/>
+    <param name="datum_northing" value="$(var datum_northing)"/>
+    <param name="utm_zone"       value="$(var utm_zone)"/>
+    <param name="use_sim_delays" value="$(var sim)"/>
+  </node>
+</launch>

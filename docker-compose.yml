@@ -4,7 +4,8 @@
 # comes from the fragment.
 include:
   - src/perception/anytraverse_ros/docker/compose.anytraverse.yaml
-  - src/control/hound_base/docker/compose.controller.yaml
+  # hound-only (controller service is disabled on the Warthog branch):
+  # - src/control/hound_base/docker/compose.controller.yaml
 
 # Shared anchors: every service runs on the host network and dials the LOCAL
 # zenoh router over loopback. Extend (never duplicate) via alias / merge key.
@@ -52,7 +53,7 @@ services:
   #     # node name is flir_camera, so the template file lands as flir_camera.yaml.
   #     # (If you ever rename the camera node, rename the target side too.)
   #     # See config/hound/calibration/README.md for how to (re)generate it.
-  #     - ${CONFIG_DIR:-config/hound}/calibration/camera_params.yaml:/root/.ros/camera_info/flir_camera.yaml:ro
+  #     - ${CONFIG_DIR:-./config/warthog}/calibration/camera_params.yaml:/root/.ros/camera_info/flir_camera.yaml:ro
   #   environment:
   #     <<: *ros-env
   #     GENICAM_GENTL64_PATH: /opt/spinnaker/lib/spinnaker-gentl
@@ -78,11 +79,10 @@ services:
     volumes:
       # Robot config dir (default config/hound, override via CONFIG_DIR in .env).
       # Edit ${CONFIG_DIR}/nav2_params.yaml on the host and restart — no rebuild.
-      - ${CONFIG_DIR:-config/hound}/nav2_params.yaml:/etc/nav2/nav2_params.yaml:ro
+      - ${CONFIG_DIR:-./config/warthog}/nav2_params.yaml:/etc/nav2/nav2_params.yaml:ro
     environment: *ros-env
     depends_on:
       - zenohd
-      - sensors
       - anytraverse
     command: >
       ros2 launch nav2_bringup navigation_launch.py
@@ -107,9 +107,10 @@ services:
       # 0 = allow downloads (lab seeding run). Maps onto both HF libs.
       TRANSFORMERS_OFFLINE: ${OFFLINE:-1}
       HF_HUB_OFFLINE: ${OFFLINE:-1}
+      # Runtime image has no system CA bundle -> hf_xet download fails; use the Python path.
+      HF_HUB_DISABLE_XET: "1"
     depends_on:
       - zenohd
-      - sensors
     # command, config dir + hf-cache mounts, GPU reservations, ipc:host and
     # restart policy are inherited from the included fragment
     # (src/perception/anytraverse_ros/docker/compose.anytraverse.yaml).
@@ -147,7 +148,7 @@ services:
   #   restart: "no"
   #   volumes:
   #     # Robot template params (tuned values); package default is the fallback.
-  #     - ${CONFIG_DIR:-config/hound}/controller_driver.yaml:/etc/hound/controller_driver.yaml:ro
+  #     - ${CONFIG_DIR:-./config/warthog}/controller_driver.yaml:/etc/hound/controller_driver.yaml:ro
   #   depends_on:
   #     - zenohd
   #   command: >

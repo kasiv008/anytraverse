@@ -1,0 +1,38 @@
+###########################################################
+#                                                         #
+# Copyright (c) 2023                                      #
+#                                                         #
+# The Verifiable & Control-Theoretic Robotics (VECTR) Lab #
+# University of California, Los Angeles                   #
+#                                                         #
+# Authors: Kenny J. Chen, Ryan Nemiroff, Brett T. Lopez   #
+# Contact: {kennyjchen, ryguyn, btlopez}@ucla.edu         #
+#                                                         #
+###########################################################
+
+/**:
+
+  ros__parameters:
+
+    version: 4.0.1
+
+    adaptive: true
+    loop_closures: true
+
+    pointcloud/deskew: true
+    pointcloud/voxelize: true
+
+    imu/estimate_grav_online: false
+    imu/calibration: true
+
+    extrinsics/baselink2imu/t: [ -2.197, 0.000, -1.601 ]
+    extrinsics/baselink2imu/R: [ -0.9996610, -0.0204526,  0.0161083,
+      -0.0203121,  0.9997547,  0.0088364,
+      -0.0162851,  0.0085062, -0.9998312 ]
+
+
+    extrinsics/baselink2lidar/t: [ 0.00, 0.00, 0.00 ]
+    extrinsics/baselink2lidar/R: [ 1.,  0.,  0.,
+      0., 1.,  0.,
+      0.,  0.,  1. ]
+
